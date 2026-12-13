@@ -1,3 +1,6 @@
 .state/
 config.local.env
 docs/
+
+# приватные данные — никогда не коммитить
+credentials.env
