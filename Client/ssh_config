@@ -1,0 +1,28 @@
+# Настройки SSH для подключения к VM Colab.
+# Все скрипты используют только этот файл через `ssh -F ./ssh_config colab-strata` и не читают ~/.ssh/config.
+# В $COLAB_SESSION попадает значение из config.env. При ручном подключении используйте ./ssh.sh.
+#
+# Внимание: colab ssh при отсутствии рантайма создаёт новый. Не подключайтесь напрямую через этот файл.
+
+Host colab-strata
+    # Использование SSH из colab CLI в качестве ProxyCommand. -i и IdentityFile должны указывать на один и тот же ключ
+    ProxyCommand colab ssh --proxy-mode -s $COLAB_SESSION -i ~/.ssh/id_ed25519
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    HostName colab-vm
+    User root
+
+    # Поскольку хост-ключ VM Colab меняется при каждом пересоздании, не сохраняем и не проверяем его
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+    LogLevel ERROR
+
+    ConnectTimeout 60
+    ServerAliveInterval 30
+    ServerAliveCountMax 4
+
+    # К рантайму Colab можно подключиться только одним SSH-соединением одновременно, поэтому все ssh пользуются одним общим.
+    # Общее соединение сохраняется на время ControlPersist после последнего использования.
+    ControlMaster auto
+    ControlPath ~/.ssh/colab-cm-${COLAB_SESSION}
+    ControlPersist 2m

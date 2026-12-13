@@ -1,51 +1,69 @@
-# strata-colab-cli
+# Strata CLI
 
-[日本語](README_JP.md)
+**Strata CLI** – набор Bash‑скриптов, позволяющих запускать [Strata](https://github.com/Niko1221/Strata) на GPU в Google Colab и взаимодействовать с ним через локальный Web‑UI и совместимый с OpenAI API.
 
-Scripts for running [Strata](https://github.com/Niko1221/Strata) on a Google Colab GPU
-and using it from Windows as a WebUI and an OpenAI-compatible API.
-They use the [Colab CLI](https://github.com/googlecolab/google-colab-cli) on WSL and SSH port forwarding.
+## Требования
 
-## Requirements
+- Современный дистрибутив Linux с Bash (например, Ubuntu 22.04 или новее)
+- План Google Colab, предоставляющий GPU (например, A100)
 
-- Windows 10/11 with Ubuntu on WSL2
-- A Colab plan that gives access to GPUs such as the A100. Running it consumes compute units
+## Структура репозитория
 
-## Setup
-
-In WSL, move to this folder and run the following. The first `colab usage` signs you in to your Google account.
-
-```bash
-bash ./setup-wsl.sh
-colab usage
+```
+strata-colab-cli/
+├── Client/   # Скрипты, запускаемые на локальной машине
+└── Server/   # Скрипты, выполняемые на стороне VM Colab
 ```
 
-Change the GPU, model, ports and other settings in `config.env`, and the SSH connection in `ssh_config`.
+Все команды ниже выполняются из каталога `Client/`.
 
-To use a model other than Qwen3.8-Flash-Next, set `MODEL_FAMILY` and `MODEL` together. For Inkling 2 Mini, write `MODEL_FAMILY=inkling-2-mini` and `MODEL=SQ-20`, for example. Tencent Hy4-Flash uses `MODEL_FAMILY=hy4-flash` and `MODEL=SQ-64`. It needs about 64 GB of RAM, so set `HIGH_MEM=1`. `KV_CACHE` chooses the KV cache format and `DRAFTER` chooses the drafter used for speculative decoding. The values they accept are listed in the comments of `config.env`.
+## Установка
 
-To use a GGUF that the official setup does not download, set `MODEL_REPO` in `config.env` to its Hugging Face repository and `MODEL` to the file's size name. The scripts check that Strata can run the file before downloading it. For a private repository, put `HF_TOKEN` in `config.local.env`.
+1. Клонируйте репозиторий и перейдите в каталог проекта:
+   ```bash
+   git clone https://github.com/Niko1221/strata-colab-cli.git
+   cd strata-colab-cli/Client
+   ```
+2. Сделайте все скрипты исполняемыми (это требуется только один раз):
+   ```bash
+   chmod +x *.sh lib/*.sh
+   ```
+3. Запустите скрипт установки. Он установит `colab`‑CLI, скачает модель и создаст конфигурационные файлы.
+   ```bash
+   ./setup.sh
+   ```
+4. Авторизуйтесь в Google и дайте `colab`‑CLI нужные права.
+5. (Опционально) Отредактируйте `config.env` для изменения параметров GPU, модели, портов и т.п. Если используете закрытый репозиторий Hugging Face, разместите токен в `config.local.env`.
 
-## Usage
+## Использование
 
-| Action | Windows | WSL |
-|---|---|---|
-| Start and open the WebUI | `start.bat` | `./up.sh` |
-| Restart only Strata after changing settings | `restart.bat` | `./restart.sh` |
-| Stop | `stop.bat` | `./down.sh` |
-| Show status | `status.bat` | `./status.sh` |
-| Show logs | | `./logs.sh` |
-| Open a shell on the VM | | `./ssh.sh` |
+| Действие                               | Команда        |
+|----------------------------------------|----------------|
+| Запустить Strata и открыть Web‑UI      | `./up.sh`      |
+| Перезапустить только Strata            | `./restart.sh` |
+| Остановить runtime и очистить данные   | `./down.sh`    |
+| Показать статус                        | `./status.sh`  |
+| Показать логи                          | `./logs.sh`    |
+| Открыть интерактивный shell в runtime  | `./ssh.sh`     |
 
-Endpoints after startup:
+После запуска сервер будет доступен по адресу:
 
-- WebUI: `http://localhost:8080`
-- OpenAI-compatible API: `http://localhost:8080/v1`
+- Web‑UI: <http://localhost:8080>
+- OpenAI‑совместимый API: <http://localhost:8080/v1>
 
-## Notes
+## Примечания
 
-- Closing the `start.bat` window does not stop the runtime, and it keeps being billed. Run `stop.bat` when you are done.
-- Stopping also deletes the downloaded model, so the next start downloads it again.
-- After changing settings such as `CONTEXT`, use `restart.bat` instead of `stop.bat`. It keeps the runtime and the model and starts Strata again with the new settings. The tunnel of an open `start.bat` window is closed, and the `restart.bat` window takes it over.
-- A Colab runtime accepts only one SSH connection at a time. To open a shell on the VM, use `./ssh.sh` instead of `colab ssh`.
-- Messages are shown in Japanese on a Japanese system and in English otherwise. Set `STRATA_LANG` to `ja` or `en` in `config.env` to choose one. On WSL without a language set, the Windows display language is used.
+- Команда `./down.sh` полностью удаляет скачанную модель. При следующем запуске модель будет загружена заново.
+- Если меняете параметры в `config.env` (например, `CONTEXT` или `MODEL`), используйте `./restart.sh` вместо `./down.sh`, чтобы модель оставалась в памяти.
+- Одновременно может быть только одно SSH‑соединение; подключиться можно через `./ssh.sh`.
+- Язык интерфейса берётся из локали системы. Чтобы принудительно задать язык, задайте переменную `STRATA_LANG=ja` (японский) или `STRATA_LANG=en` (английский) в `config.env`.
+
+## Отправка изменений на GitHub
+
+В корне репозитория есть скрипт `push.sh`, который красиво показывает состояние репозитория и отправляет изменения на GitHub:
+
+```bash
+./push.sh "сообщение коммита"   # add + commit + push
+./push.sh -y "message"          # без подтверждения
+./push.sh                       # сообщение запросится интерактивно
+```

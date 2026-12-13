@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ランタイム・Strata・トンネルの状態をまとめて表示する。
+# Выводит общую информацию о состоянии рантайма, Strata и тоннеля.
 source "$(dirname "$0")/lib/common.sh"
 
 require_cmds colab ssh curl

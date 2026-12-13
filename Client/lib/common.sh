@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 各スクリプト共通の設定読み込みと関数。source して使う。
+# Общие для всех скриптов загрузка настроек и функции. Используется через source.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -7,7 +7,7 @@ STATE_DIR="$ROOT/.state"
 TUNNEL_PID_FILE="$STATE_DIR/tunnel.pid"
 mkdir -p "$STATE_DIR"
 
-# Windows のエディターで保存すると改行が CRLF になり、値の末尾に \r が付いてしまうので、取り除いてから読む
+# При сохранении редактором Windows переводы строк становятся CRLF и в конец значений попадает \r, поэтому читаем файл после их удаления
 # shellcheck disable=SC1090
 load_config() { source <(tr -d '\r' < "$1"); }
 load_config "$ROOT/config.env"
@@ -17,7 +17,7 @@ fi
 # shellcheck source=messages.sh
 source "$ROOT/lib/messages.sh"
 
-# 古い config.env に無い値の既定
+# Значения по умолчанию для параметров, которых нет в старых config.env
 HF_TOKEN="${HF_TOKEN:-}"
 MODEL_FAMILY="${MODEL_FAMILY:-}"
 MODEL_REPO="${MODEL_REPO:-}"
@@ -26,17 +26,17 @@ MODEL_REVISION="${MODEL_REVISION:-}"
 KV_CACHE="${KV_CACHE:-}"
 DRAFTER="${DRAFTER:-}"
 
-# setup.sh が受け付ける値。違う値を書くと setup.sh が Colab 側で落ちるので、送る前に手元で確かめる
+# Значения, которые принимает setup.sh. Если указать другие, setup.sh упадёт на стороне Colab, поэтому проверяем локально перед отправкой
 KV_CACHE_CHOICES=(int8 q4_0 k8v4 fp16 fp8 k8v8)
 DRAFTER_CHOICES=(mtp dflash2 dfly2 dspark off)
 
-# ssh_config が $COLAB_SESSION を参照する
+# ssh_config ссылается на $COLAB_SESSION
 export COLAB_SESSION
 command -v colab >/dev/null 2>&1 || export PATH="$HOME/.local/bin:$PATH"
 
 SSH_HOST="${SSH_HOST:-colab-strata}"
 SSH_OPTS=(-F "$ROOT/ssh_config")
-# 共有 SSH 接続のソケットの置き場所
+# Место для сокета общего SSH-соединения
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
 
 log()  { printf '\033[36m[%s]\033[0m %s\n' "$(date +%H:%M:%S)" "$*"; }
@@ -50,18 +50,18 @@ require_cmds() {
     done
 }
 
-# ランタイムがあるかを colab status の出力で判定する
+# Определяем наличие рантайма по выводу colab status
 session_exists() {
     local out
     out="$(colab status -s "$COLAB_SESSION" 2>&1)" || return 1
     ! grep -qi "not found" <<<"$out"
 }
 
-# ssh_config の ControlMaster で作った共有 SSH 接続への操作。新しい接続は作らない
+# Управление общим SSH-соединением, созданным через ControlMaster в ssh_config. Новое соединение не создаётся
 ctl() { ssh "${SSH_OPTS[@]}" -O "$1" "${@:2}" "$SSH_HOST"; }
 
-# 共有 SSH 接続を用意する。Colab のランタイムには同時に 1 本しか SSH をつなげないため、
-# すべての ssh はこの 1 本に相乗りする。
+# Подготовка общего SSH-соединения. К рантайму Colab можно подключить только одно SSH-соединение одновременно,
+# поэтому все ssh пользуются этим одним.
 ensure_master() {
     ctl check >/dev/null 2>&1 && return 0
     (
@@ -71,8 +71,8 @@ ensure_master() {
     ) 9>"$HOME/.ssh/colab-cm-$COLAB_SESSION.lock"
 }
 
-# Colab VM 上でコマンドを実行する。
-# colab ssh はランタイムが無いと新しく作るので、先に存在を確かめる。
+# Выполнение команды на VM Colab.
+# Так как colab ssh создаёт рантайм заново, если его нет, сначала проверяем его существование.
 rssh() {
     if ! session_exists; then
         warn "$(msg no_runtime_skip_ssh "$COLAB_SESSION")"
@@ -82,14 +82,14 @@ rssh() {
     ssh "${SSH_OPTS[@]}" "$SSH_HOST" "$@"
 }
 
-# 指定した変数を「NAME=値 ...」の形にして、リモートのコマンドの前に付けられるようにする
+# Превращает указанные переменные в вид «NAME=значение ...», чтобы их можно было подставить перед удалённой командой
 remote_env() {
     local v out=""
     for v in "$@"; do out+="$v=$(printf '%q' "${!v}") "; done
     printf '%s' "$out"
 }
 
-# 設定の値が選べるものの中にあるかを確かめる。空なら Strata の既定に任せる
+# Проверяем, входит ли значение настройки в список допустимых. Если пусто — оставляем на усмотрение Strata
 check_choice() {
     local name="$1" value="$2" c
     shift 2
@@ -102,25 +102,25 @@ remote_healthy() {
     rssh "curl -sf -m 5 http://127.0.0.1:$REMOTE_PORT/health >/dev/null" 2>/dev/null
 }
 
-# remote-setup.sh と同じ値にしておくこと
+# Должно совпадать со значением в remote-setup.sh
 EXIT_MARK='[strata-colab-cli] setup.sh exited'
 PORT_ERR_RE='already in use|address in use|eaddrinuse'
 
-# Colab VM で Strata を起動する。起動済み・起動中なら何もしない。引数 1 なら止めてからやり直す。
+# Запуск Strata на VM Colab. Если уже запущен или запускается — ничего не делает. Аргумент 1 — останавливает и запускает заново.
 remote_start() {
     local FORCE_RESTART="${1:-0}"
     check_choice KV_CACHE "$KV_CACHE" "${KV_CACHE_CHOICES[@]}"
     check_choice DRAFTER "$DRAFTER" "${DRAFTER_CHOICES[@]}"
-    # 表示する文章も一緒に送り、言語は手元で決めたものを使わせる。
-    # 秘密の値はコマンドラインに載せず、流し込む本体の先頭に代入文として付ける
+    # Тексты сообщений отправляются вместе, язык берётся уже выбранный локально.
+    # Секретные значения не помещаем в командную строку, а передаём строками присваивания в начале отправляемого тела
     {
         printf 'API_KEY=%q\nHF_TOKEN=%q\n' "$API_KEY" "$HF_TOKEN"
-        cat "$ROOT/lib/messages.sh" "$ROOT/lib/remote-setup.sh"
+        cat "$ROOT/lib/messages.sh" "$ROOT/../Server/remote-setup.sh"
     } | rssh "$(remote_env STRATA_REPO REMOTE_DIR DATA_DIR MODEL CONTEXT REMOTE_PORT STRATA_EXTRA_ARGS REMOTE_LOG \
                 MODEL_FAMILY MODEL_REPO MODEL_FILES MODEL_REVISION KV_CACHE DRAFTER FORCE_RESTART MSG_LANG) bash -s"
 }
 
-# Colab 側の状態を 1 回の SSH で調べる: HEALTHY / PORT_IN_USE / EXITED / ログの最終行
+# Проверка состояния на стороне Colab за один SSH-запрос: HEALTHY / PORT_IN_USE / EXITED / последняя строка лога
 remote_poll() {
     local q_log
     q_log="$(printf '%q' "$REMOTE_LOG")"
@@ -132,7 +132,7 @@ remote_poll() {
         2>/dev/null || msg ssh_no_response
 }
 
-# 起動完了を待つ。ポート使用中などで setup.sh が落ちたら SETUP_RETRIES 回までやり直す。
+# Ожидание завершения запуска. Если setup.sh упал, например из-за занятого порта, повторяем до SETUP_RETRIES раз.
 wait_healthy() {
     local deadline=$((SECONDS + HEALTH_TIMEOUT_MIN * 60)) status why retries=0
     while true; do
@@ -163,7 +163,7 @@ local_healthy() { curl -sf -m 5 "http://127.0.0.1:$LOCAL_PORT/health" >/dev/null
 
 local_port_in_use() { ss -ltnH "sport = :$LOCAL_PORT" 2>/dev/null | grep -q .; }
 
-# SSH が通るまで待つ。VM の起動直後は少し時間がかかる
+# Ждём, пока SSH станет доступен. Сразу после запуска VM это занимает немного времени
 wait_ssh() {
     local i err
     for i in 1 2 3 4 5 6; do
@@ -178,14 +178,14 @@ wait_ssh() {
     die "$(msg ssh_failed)"
 }
 
-# ---- 共有 SSH 接続のトンネル ----
+# ---- Тоннель через общее SSH-соединение ----
 stop_master() { ctl exit >/dev/null 2>&1 || true; }
 
 FWD_SPEC="127.0.0.1:$LOCAL_PORT:127.0.0.1:$REMOTE_PORT"
 KEEPALIVE_PID=""
 
-# 共有 SSH 接続にポート転送を足す。
-# ウィンドウを開いている間は、接続を保つための何もしないセッションを 1 本つないでおく。
+# Добавление проброса порта к общему SSH-соединению.
+# Пока окно открыто, держим одно пустое соединение, чтобы не разрывать связь.
 open_link() {
     rssh true || return 1
     if [[ -z "$KEEPALIVE_PID" ]] || ! kill -0 "$KEEPALIVE_PID" 2>/dev/null; then
@@ -224,7 +224,7 @@ print_endpoints() {
     echo
 }
 
-# 別のウィンドウでトンネルを保っている up.sh / tunnel.sh を止める。トンネルはその終了処理が閉じる
+# Останавливаем up.sh / tunnel.sh, которые держат тоннель в другом окне. Тоннель закроется в их обработчике завершения
 stop_tunnel() {
     local pid
     pid="$(cat "$TUNNEL_PID_FILE" 2>/dev/null)" || return 0
@@ -236,7 +236,7 @@ stop_tunnel() {
     rm -f "$TUNNEL_PID_FILE"
 }
 
-# トンネルをこのプロセスで保持する。ウィンドウを閉じるか Ctrl+C でトンネルだけ切れる。
+# Тоннель удерживается этим процессом. Закрыть окно или нажать Ctrl+C можно, отключив только тоннель.
 run_tunnel_foreground() {
     local other
     other="$(cat "$TUNNEL_PID_FILE" 2>/dev/null || true)"
@@ -246,7 +246,7 @@ run_tunnel_foreground() {
         print_endpoints
         return 0
     fi
-    # 前回のウィンドウが残した転送があれば外してから、ポートが空いているか確かめる
+    # Если от предыдущего окна остался проброс, убираем его, а затем проверяем, свободен ли порт
     close_link
     if local_port_in_use; then
         die "$(msg local_port_busy "$LOCAL_PORT")"
@@ -271,8 +271,8 @@ run_tunnel_foreground() {
     watch_strata
 }
 
-# トンネルを保っている間、Strata が応答するか見張る。
-# Colab 側で落ちていたらセットアップをやり直し、トンネルだけが切れていたら張り直す。
+# Пока тоннель удерживается, следим, отвечает ли Strata.
+# Если на стороне Colab всё упало — заново выполняем настройку; если отключился только тоннель — восстанавливаем его.
 watch_strata() {
     local fails=0
     while true; do
@@ -282,7 +282,7 @@ watch_strata() {
             continue
         fi
         fails=$((fails + 1))
-        (( fails >= 2 )) || continue    # 一度だけの失敗は様子を見る
+        (( fails >= 2 )) || continue    # одиночный сбой — подождём и посмотрим
         fails=0
 
         session_exists || { warn "$(msg runtime_stopped "$COLAB_SESSION")"; break; }

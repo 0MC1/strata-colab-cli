@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Colab VM 上で実行される。手元の lib/common.sh が lib/messages.sh と一緒に ssh 経由で標準入力から流し込む。
-# 受け取る変数: STRATA_REPO REMOTE_DIR DATA_DIR MODEL CONTEXT REMOTE_PORT STRATA_EXTRA_ARGS REMOTE_LOG
+# Выполняется на VM Colab. lib/common.sh на локальной машине передаёт его через SSH со stdin вместе с lib/messages.sh.
+# Получаемые переменные: STRATA_REPO REMOTE_DIR DATA_DIR MODEL CONTEXT REMOTE_PORT STRATA_EXTRA_ARGS REMOTE_LOG
 #               MODEL_FAMILY MODEL_REPO MODEL_FILES MODEL_REVISION KV_CACHE DRAFTER
-#               FORCE_RESTART: 1 なら進行中でも止めてやり直す。2 なら起動済みでも止めて、新しい設定で起動し直す
-#               MSG_LANG: 表示する言語。ja か en
-# 秘密の値 API_KEY と HF_TOKEN は、コマンドラインに出さないよう、流し込む本体の先頭に代入文として付けて送られる。
+#               FORCE_RESTART: если 1 — останавливает и запускает заново даже в процессе; если 2 — останавливает даже при уже запущенном и запускает с новыми настройками
+#               MSG_LANG: отображаемый язык. ja или en
+# Секретные значения API_KEY и HF_TOKEN передаются строками присваивания в начале отправляемого тела, чтобы не появляться в командной строке.
 set -euo pipefail
 
 TMUX_SESSION=strata
@@ -41,8 +41,8 @@ need_pkg() {
 need_pkg tmux tmux
 need_pkg ss iproute2
 
-# ---- 前回の Strata を片付けて、ポートを空ける ----
-# 止めるのは、作業フォルダか実行ファイルが Strata のフォルダの中にあるプロセスだけ。
+# ---- Убираем предыдущий запуск Strata и освобождаем порт ----
+# Останавливаем только те процессы, у которых рабочая папка или исполняемый файл находится внутри папки Strata.
 under_strata() {
     [[ -n "$1" ]] || return 1
     [[ "$1" == "$REMOTE_DIR" || "$1" == "$REMOTE_DIR"/* || "$1" == "$DATA_DIR" || "$1" == "$DATA_DIR"/* ]]
@@ -104,14 +104,14 @@ if (( ${#holders[@]} > 0 )); then
     fi
 fi
 
-# ---- Strata の取得 ----
+# ---- Получение Strata ----
 if [[ ! -d "$REMOTE_DIR/.git" ]]; then
     rmsg r_cloning "$STRATA_REPO"
     git clone --depth 1 "$STRATA_REPO" "$REMOTE_DIR"
 fi
 
 # ---- Python ----
-# Strata の setup.sh は PATH 上の python3 で venv を作る。venv が作れる Python を探して PATH の先頭に置く。
+# setup.sh у Strata создаёт venv с помощью python3 из PATH. Находим Python, способный создавать venv, и ставим его в начало PATH.
 ok_py() { "$1" -c 'import sys, venv, ensurepip; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; }
 find_py() {
     local c
@@ -136,9 +136,9 @@ ln -sf "$PY" "$PY_SHIM_DIR/python3"
 ln -sf "$PY" "$PY_SHIM_DIR/python"
 rmsg r_py "$PY" "$("$PY" --version 2>&1)"
 
-# ---- 保存済み設定のポート ----
-# Strata は保存済みの設定 strata-<model>.json のポートで起動するので、REMOTE_PORT に合わせる。
-# 設定の置き場所は、Strata 0.2.16 からは terminal/ の中、それより前はフォルダの直下。
+# ---- Порт из сохранённой настройки ----
+# Strata запускается на порту из сохранённого конфига strata-<model>.json, поэтому приводим его к REMOTE_PORT.
+# В Strata 0.2.16 и новее конфиг лежит в terminal/, а в более старых версиях — прямо в корне папки.
 for f in "$REMOTE_DIR"/terminal/strata-*.json "$REMOTE_DIR"/strata-*.json; do
     [[ -f "$f" ]] || continue
     old_ports="$("$PY" - "$f" "$REMOTE_PORT" <<'PYEOF'
@@ -167,9 +167,9 @@ PYEOF
     [[ -z "$old_ports" ]] || rmsg r_port_fixed "$f" "$old_ports" "$REMOTE_PORT"
 done
 
-# ---- 公式以外のモデル ----
-# MODEL_REPO を指定したときだけ、Hugging Face から GGUF を落として --gguf-dir で Strata に渡す。
-# ダウンロードは起動と同じ tmux の中で行う。ここでは動かせるファイルかどうかと、ディスクの空きだけを先に確かめる。
+# ---- неофициальные модели ----
+# Только когда задан MODEL_REPO, скачиваем GGUF с Hugging Face и передаём его Strata через --gguf-dir.
+# Скачивание выполняется в том же tmux, где и запуск. Здесь только проверяем, можно ли запустить файл, и есть ли свободное место на диске.
 GGUF_DIR=""
 FETCH_CMD=""
 if [[ -n "$MODEL_REPO" ]]; then
@@ -180,7 +180,7 @@ if [[ -n "$MODEL_REPO" ]]; then
     PATTERN="${MODEL_FILES:-*${MODEL}*.gguf}"
     mkdir -p "$WORK_DIR" "$CUSTOM_DIR"
 
-    # トークンはコマンドラインに出さず、権限 600 のファイルで渡す
+    # Токен не выводим в командную строку, а передаём через файл с правами 600
     if [[ -n "${HF_TOKEN:-}" ]]; then
         (umask 077 && printf '%s' "$HF_TOKEN" > "$HF_TOKEN_FILE")
     else
@@ -195,7 +195,7 @@ if [[ -n "$MODEL_REPO" ]]; then
         "$HF_VENV/bin/python" -m pip install -q --disable-pip-version-check "huggingface_hub[hf_xet]"
     fi
 
-    # 1. Strata 自身に、ヘッダーだけを読んで動かせるファイルかを確かめさせる
+    # 1. Позволяем самому Strata, прочитав только заголовки, проверить, можно ли запустить файл
     rmsg r_custom_inspect "$MODEL_REPO" "$MODEL"
     set +e
     (export PATH="$PY_SHIM_DIR:$PATH" HF_TOKEN="${HF_TOKEN:-}"; cd "$REMOTE_DIR" && ./setup.sh --inspect "hf:$MODEL_REPO" "$MODEL")
@@ -208,7 +208,7 @@ if [[ -n "$MODEL_REPO" ]]; then
         rmsg r_custom_inspect_unknown "$rc"
     fi
 
-    # 2. 落とすファイルの一覧と大きさを調べ、ディスクの空きと比べる
+    # 2. Проверяем список и размер файлов для скачивания и сравниваем со свободным местом на диске
     set +e
     plan="$(env "${hf_env[@]}" "$HF_VENV/bin/python" - "$MODEL_REPO" "$MODEL_REVISION" "$PATTERN" "$CUSTOM_DIR" <<'PYEOF'
 import fnmatch, os, posixpath, shutil, sys
@@ -259,13 +259,13 @@ PYEOF
         rmsg r_custom_plan "$MODEL_REPO" "$(plan_get files)" "$CUSTOM_DIR" "$(plan_get need_gb)" "$(plan_get free_gb)"
     fi
 
-    # 3. tmux の中で実行するダウンロードのコマンド。済んだファイルは飛ばされ、途中からは再開される
+    # 3. Команда скачивания, выполняемая внутри tmux. Уже скачанные файлы пропускаются, а прерванное продолжается с места
     dl=("$HF_VENV/bin/hf" download "$MODEL_REPO" --include "$PATTERN" --local-dir "$CUSTOM_DIR")
     [[ -n "$MODEL_REVISION" ]] && dl+=(--revision "$MODEL_REVISION")
     FETCH_CMD="env $(printf '%q ' "${hf_env[@]}" "${dl[@]}") && "
 fi
 
-# ---- 起動 ----
+# ---- Запуск ----
 args=(--model "$MODEL" --context "$CONTEXT" --port "$REMOTE_PORT"
       --data-dir "$DATA_DIR" --no-browser --yes)
 [[ -n "$MODEL_FAMILY" ]] && args+=(--family "$MODEL_FAMILY")
@@ -273,16 +273,16 @@ args=(--model "$MODEL" --context "$CONTEXT" --port "$REMOTE_PORT"
 [[ -n "${KV_CACHE:-}" ]] && args+=(--kv "$KV_CACHE")
 [[ -n "${DRAFTER:-}" ]] && args+=(--drafter "$DRAFTER")
 [[ -n "$API_KEY" ]] && args+=(--api-key "$API_KEY")
-# STRATA_EXTRA_ARGS は空白で区切って渡す
+# STRATA_EXTRA_ARGS передаётся, разбитый по пробелам
 # shellcheck disable=SC2206
 [[ -n "$STRATA_EXTRA_ARGS" ]] && args+=($STRATA_EXTRA_ARGS)
 
-# 前回のログは .prev に残す
+# Предыдущий лог сохраняется как .prev
 [[ -f "$REMOTE_LOG" ]] && mv -f "$REMOTE_LOG" "$REMOTE_LOG.prev"
 
 cmd="export PATH=$(printf '%q' "$PY_SHIM_DIR"):\$PATH; cd $(printf '%q' "$REMOTE_DIR") && { ${FETCH_CMD}./setup.sh $(printf '%q ' "${args[@]}"); } 2>&1 | tee -a $(printf '%q' "$REMOTE_LOG")"
 cmd+="; echo $(printf '%q' "$EXIT_MARK") | tee -a $(printf '%q' "$REMOTE_LOG"); sleep infinity"
 
-# tmux の中で動かすので、SSH が切れてもサーバーは止まらない
+# Так как всё выполняется внутри tmux, сервер не остановится даже при разрыве SSH.
 tmux new-session -d -s "$TMUX_SESSION" bash -c "$cmd"
 rmsg r_started "$MODEL" "$CONTEXT" "$REMOTE_PORT"

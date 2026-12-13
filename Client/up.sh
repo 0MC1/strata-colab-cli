@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Colab にランタイムを作り、Strata を起動して、手元に WebUI / API をつなぐ。
-# 途中で失敗しても、もう一度実行すれば済んだ手順は飛ばして続きから進む。
+# Создаёт рантайм в Colab, запускает Strata и подключает WebUI / API к локальной машине.
+# Даже если что-то упадёт по ходу, повторный запуск пропустит выполненные шаги и продолжит с места остановки.
 source "$(dirname "$0")/lib/common.sh"
 
 check_gpu() {
@@ -30,33 +30,33 @@ main() {
     log "$(msg units_left)"
     colab usage 2>/dev/null | sed 's/^/    /' || true
 
-    # 1. ランタイム
+    # 1. Рантайм
     if session_exists; then
         log "$(msg runtime_exists "$COLAB_SESSION")"
     else
         local new_args=(-s "$COLAB_SESSION" --gpu "$GPU")
         [[ "$HIGH_MEM" == 1 ]] && new_args+=(--high-mem)
-        # 前のランタイムへの共有 SSH 接続が残っていたら閉じる
+        # Если осталось общее SSH-соединение к предыдущему рантайму, закрываем его
         stop_master
         log "$(msg runtime_creating "colab new ${new_args[*]}")"
         colab new "${new_args[@]}"
     fi
 
-    # 2. SSH と GPU
+    # 2. SSH и GPU
     log "$(msg ssh_connecting)"
     wait_ssh
     check_gpu
 
-    # 3. Strata のセットアップと起動。VM 上の tmux で動かす
+    # 3. Настройка и запуск Strata. Работает в tmux на VM
     log "$(msg preparing)"
     remote_start 0
 
-    # 4. 起動完了を待つ。落ちたら Colab 側のセットアップを自動でやり直す
+    # 4. Ожидание завершения запуска. Если упадёт, автоматически заново выполняет настройку на стороне Colab
     log "$(msg waiting_start)"
     wait_healthy
     log "$(msg started)"
 
-    # 5. トンネル → ブラウザ
+    # 5. Тоннель → браузер
     run_tunnel_foreground
 }
 

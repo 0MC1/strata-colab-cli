@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# スクリプトが表示する文章を日本語と英語でまとめたファイル。
-# `msg キー 引数...` で、選ばれた言語の文章を返す。文章は printf の書式で、%s に引数が入る。改行は付かない。
-# 文章に % を書くときは %% にする。
+# Файл с текстами, которые выводят скрипты, на японском и английском языках.
+# Вызов `msg ключ аргументы...` возвращает текст на выбранном языке. Текст задан в формате printf, куда %s подставляются аргументы. Символ перевода строки не добавляется.
+# Если в тексте нужен символ %, его нужно писать как %%.
 #
-# 言語は次の順で決める。
-#   1. STRATA_LANG が ja か en ならそれに従う
-#   2. LC_ALL / LC_MESSAGES / LANG が ja で始まれば日本語、ほかの言語が指定されていれば英語
-#   3. C や POSIX のように言語の指定がなく、WSL 上で動いているときは Windows の表示言語に合わせる
-#   4. どれにも当てはまらなければ英語
-# MSG_LANG がすでに決まっているときは判定しない。Colab VM 側にはこの値を渡している。
+# Язык определяется в таком порядке:
+#   1. если STRATA_LANG равен ja или en, берётся он
+#   2. если LC_ALL / LC_MESSAGES / LANG начинается с ja — японский, если указана другая языковая локаль — английский
+#   3. если язык не задан, как в C или POSIX, и скрипт работает в WSL, берётся язык интерфейса Windows
+#   4. во всех остальных случаях — английский
+# Если MSG_LANG уже задан, определение не выполняется. Это значение передаётся на сторону VM Colab.
 
 _detect_msg_lang() {
     local v ui
@@ -33,7 +33,7 @@ _detect_msg_lang() {
 MSG_LANG="${MSG_LANG:-$(_detect_msg_lang)}"
 
 declare -A _MSG_JA=() _MSG_EN=()
-# 文章を登録する: _m キー 日本語 英語
+# Регистрация текста: _m ключ японский_текст английский_текст
 _m() { _MSG_JA[$1]="$2"; _MSG_EN[$1]="$3"; }
 
 msg() {
@@ -45,10 +45,10 @@ msg() {
     printf "$fmt" "$@"
 }
 
-# ===== 共通 =====
+# ===== Общее =====
 _m cmd_missing \
-    "%s が見つかりません。先に ./setup-wsl.sh を実行してください。" \
-    "%s not found. Run ./setup-wsl.sh first."
+    "%s が見つかりません。先に ./setup-linux.sh を実行してください。" \
+    "%s not found. Run ./setup-linux.sh first."
 _m bad_choice \
     "config.env の %s に使えない値 %s が書かれています。使えるのは %s です。空にすると Strata の既定になります。" \
     "%s in config.env has a value Strata does not accept: %s. Use one of %s, or leave it empty for Strata's default."
@@ -56,8 +56,8 @@ _m no_runtime_skip_ssh \
     "ランタイム %s がないので、SSH は行いません。" \
     "Runtime %s does not exist, so SSH is skipped."
 _m runtime_missing_start \
-    "ランタイム %s がありません。start.bat か ./up.sh で起動してください。" \
-    "Runtime %s does not exist. Start it with start.bat or ./up.sh."
+    "ランタイム %s がありません。./up.sh か ./up.sh で起動してください。" \
+    "Runtime %s does not exist. Start it with ./up.sh or ./up.sh."
 _m ssh_no_response \
     "SSH の応答がありません。" \
     "No response over SSH."
@@ -74,7 +74,7 @@ _m ssh_failed_429 \
     "SSH で接続できません。別の colab ssh が接続中なら閉じてください。HTTP 429 はそれが原因です。" \
     "Cannot connect over SSH. If another colab ssh is connected, close it. HTTP 429 means exactly that."
 
-# ===== 起動待ちと復旧 =====
+# ===== Ожидание запуска и восстановление =====
 _m why_port_in_use \
     "ポート %s が使用中で Strata が起動できませんでした" \
     "Strata could not start because port %s is in use"
@@ -97,7 +97,7 @@ _m strata_unresponsive_redo \
     "Colab 上で Strata が応答しません。セットアップをやり直します。" \
     "Strata on Colab is not responding. Redoing the setup."
 
-# ===== トンネルと監視 =====
+# ===== Тоннель и наблюдение =====
 _m tunnel_already \
     "トンネルは別のウィンドウですでに有効です。" \
     "The tunnel is already up in another window."
@@ -105,8 +105,8 @@ _m local_port_busy \
     "手元のポート %s は別のプログラムが使っています。config.env の LOCAL_PORT を変えてください。" \
     "Local port %s is used by another program. Change LOCAL_PORT in config.env."
 _m tunnel_closed \
-    "トンネルを閉じました。ランタイムを止めていなければ課金が続くので、stop.bat か ./down.sh で停止してください。" \
-    "Tunnel closed. Unless you stopped the runtime, it is still being billed. Stop it with stop.bat or ./down.sh."
+    "トンネルを閉じました。ランタイムを止めていなければ課金が続くので、./down.sh か ./down.sh で停止してください。" \
+    "Tunnel closed. Unless you stopped the runtime, it is still being billed. Stop it with ./down.sh or ./down.sh."
 _m tunnel_failed \
     "トンネルを張れませんでした。" \
     "Could not open the tunnel."
@@ -135,7 +135,7 @@ _m recovered \
     "Strata が復旧しました。" \
     "Strata has recovered."
 
-# ===== 接続先の表示 =====
+# ===== Отображение адресов подключения =====
 _m ep_webui      "WebUI          : %s" "WebUI          : %s"
 _m ep_openai     "OpenAI 互換 API : %s" "OpenAI API     : %s"
 _m ep_anthropic  "Anthropic 形式  : %s" "Anthropic API  : %s"
@@ -187,8 +187,8 @@ _m started \
 
 # ===== restart.sh =====
 _m rs_closing_window \
-    "start.bat のウィンドウのトンネルを閉じます。そのウィンドウは古い設定で復旧しようとするためです。" \
-    "Closing the tunnel held by the start.bat window, because that window would recover Strata with the old settings."
+    "./up.sh のウィンドウのトンネルを閉じます。そのウィンドウは古い設定で復旧しようとするためです。" \
+    "Closing the tunnel held by the ./up.sh window, because that window would recover Strata with the old settings."
 _m rs_restarting \
     "設定を読み直して、Colab の Strata を起動し直します。ランタイムとダウンロード済みのモデルはそのまま使います。" \
     "Reading the settings again and restarting Strata on Colab. The runtime and the downloaded model are kept."
@@ -231,10 +231,10 @@ _m sw_colab        "== Colab CLI ==" "== Colab CLI =="
 _m sw_key          "== SSH 鍵: colab ssh がこの公開鍵を VM に送る ==" "== SSH key: colab ssh sends this public key to the VM =="
 _m sw_key_exists   "既存の ~/.ssh/id_ed25519 を使います。" "Using the existing ~/.ssh/id_ed25519."
 _m sw_done \
-    "\n完了しました。次の手順:\n  1. colab usage を実行して Google アカウントの認証を済ませる。済んでいれば不要。\n     ブラウザが開かなければ、表示された URL を Windows のブラウザで開く。\n  2. 必要なら config.env を編集する。\n  3. start.bat をダブルクリックするか、./up.sh を実行する。\n" \
-    "\nDone. Next steps:\n  1. Run colab usage to sign in to your Google account. Skip this if you already have.\n     If no browser opens, open the printed URL in a browser on Windows.\n  2. Edit config.env if needed.\n  3. Double-click start.bat or run ./up.sh.\n"
+    "\n完了しました。次の手順:\n  1. colab usage を実行して Google アカウントの認証を済ませる。済んでいれば不要。\n     ブラウザが開かなければ、表示された URL を ブラウザで開く。\n  2. 必要なら config.env を編集する。\n  3. ./up.sh をダブルクリックするか、./up.sh を実行する。\n" \
+    "\nDone. Next steps:\n  1. Run colab usage to sign in to your Google account. Skip this if you already have.\n     If no browser opens, open the printed URL in a browser on Windows.\n  2. Edit config.env if needed.\n  3. Double-click ./up.sh or run ./up.sh.\n"
 
-# ===== Colab VM 側: remote-setup.sh =====
+# ===== Со стороны VM Colab: remote-setup.sh =====
 _m r_already_running \
     "Strata は既に起動しています。" \
     "Strata is already running."
@@ -284,7 +284,7 @@ _m r_started \
     "setup.sh を起動しました。モデル %s / コンテキスト %s / ポート %s" \
     "Started setup.sh. Model %s / context %s / port %s"
 
-# ===== Colab VM 側: 公式以外のモデル =====
+# ===== Со стороны VM Colab: неофициальные модели =====
 _m r_hf_install \
     "Hugging Face のダウンロードツールを用意します。" \
     "Setting up the Hugging Face download tool."

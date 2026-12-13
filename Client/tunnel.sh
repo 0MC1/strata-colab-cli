@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Colab のランタイムが動いている状態で、トンネルを張り直す。
-# Strata が落ちていたら、Colab 側のセットアップをやり直してからつなぐ。
+# Пересоздание тоннеля при работающем рантайме Colab.
+# Если Strata упала, сначала заново выполняем настройку на стороне Colab, затем подключаемся.
 source "$(dirname "$0")/lib/common.sh"
 
 require_cmds colab ssh curl ss
