@@ -74,12 +74,9 @@ git rev-parse --git-dir >/dev/null 2>&1 || fail "Это не git-репозит�
 cd "$(git rev-parse --show-toplevel)"
 
 BRANCH="$(git symbolic-ref --short HEAD 2>/dev/null || echo 'HEAD')"
-REMOTE="$(git remote get-url origin 2>/dev/null || true)"
-[[ -n "$REMOTE" ]] || fail "У репозитория нет remote 'origin'"
 
 echo "${BOLD}${C}┌─ Репозиторий ─────────────────────────────────────${RST}"
 info "ветка:   ${BOLD}$BRANCH${RST}"
-info "remote:  $REMOTE"
 
 # Операция в процессе (merge/rebase)?
 GIT_DIR="$(git rev-parse --git-dir)"
@@ -92,8 +89,19 @@ echo "${BOLD}${C}├─ Учётные данные ─────────�
 CRED_FILE="$PWD/credentials.env"
 PUSH_CRED=()
 
-if [[ "$REMOTE" == ssh://* || "$REMOTE" == git@* ]]; then
-    info "auth: ${D}SSH (ключи)${RST}"
+if [[ -n "${GITHUB_USER:-}" && -n "${GITHUB_PASS:-}" ]]; then
+    export GITHUB_USER GITHUB_PASS
+    CRED_HELPER="$(mktemp)"
+    chmod 700 "$CRED_HELPER"
+    cat > "$CRED_HELPER" <<'HELPER'
+#!/bin/sh
+[ "$1" = get ] || exit 0
+echo "username=$GITHUB_USER"
+echo "password=$GITHUB_PASS"
+HELPER
+    trap 'rm -f "$CRED_HELPER"' EXIT
+    PUSH_CRED=(-c "credential.helper=$CRED_HELPER")
+    ok "креды из окружения ${D}(user: $GITHUB_USER)${RST}"
 elif [[ -f "$CRED_FILE" ]]; then
     # shellcheck disable=SC1090
     source "$CRED_FILE"
@@ -116,11 +124,12 @@ HELPER
        GITHUB_PASS=ваш_токен (Personal Access Token, не пароль)"
     fi
 else
-    RHOST="${REMOTE#*://}"; RHOST="${RHOST%%/*}"; [[ -n "$RHOST" ]] || RHOST="$REMOTE"
-    if printf 'protocol=https\nhost=%s\n\n' "$RHOST" | git credential fill >/dev/null 2>&1; then
-        info "источник: ${D}system keyring${RST}"
+    GH_HOST="$(git remote get-url origin 2>/dev/null | sed -n 's#^https://[^@]*@\([^:/]*\).*#\1#p')"
+    [[ -n "$GH_HOST" ]] || GH_HOST="github.com"
+    if printf 'protocol=https\nhost=%s\n\n' "$GH_HOST" | git credential fill >/dev/null 2>&1; then
+        info "источник: ${D}system keyring ($GH_HOST)${RST}"
     else
-        fail "Нет учётных данных для GitHub ($RHOST).
+        fail "Нет учётных данных для GitHub ($GH_HOST).
        Создайте файл credentials.env в корне репозитория и заполните:
          GITHUB_USER=ваш_логин
          GITHUB_PASS=ваш_токен (Personal Access Token, не пароль)"
@@ -195,7 +204,8 @@ info "Отправка на origin/$BRANCH…"
 if git "${PUSH_CRED[@]+"${PUSH_CRED[@]}"}" push origin "$BRANCH"; then
     ok "${BOLD}Готово!${RST} Изменения на GitHub 🚀"
 else
-    fail "Push не удался. Проверьте доступ к репозиторию (ветка защищена? нужны права?).\n       Если 'Authentication failed' / 401 — обновите GITHUB_PASS (токен) в credentials.env."
+    fail "Push не удался. Проверьте доступ к репозиторию (ветка защищена? нужны права?).
+       Если 'Authentication failed' / 401 — обновите GITHUB_PASS (токен) в credentials.env."
 fi
 echo "${C}└──────────────────────────────────────────────────${RST}"
 echo
