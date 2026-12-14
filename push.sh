@@ -9,7 +9,14 @@
 #
 #  Баннер сгенерирован через веб-генератор figlet-api.onrender.com (шрифт: big)
 #
+#  Учётные данные для push берутся из credentials.env (в корне репозитория,
+#  файл игнорируется гитом). Если данных нет — скрипт сообщит и завершится.
+#
 set -euo pipefail
+
+# Никаких интерактивных запросов логина/пароля от git —
+# только credentials.env или сохранённые креды (keyring).
+export GIT_TERMINAL_PROMPT=0
 
 # ─────────────────────────── Цвета ───────────────────────────
 if [[ -t 1 ]]; then
@@ -80,6 +87,46 @@ if [[ -e "$GIT_DIR/MERGE_HEAD" || -e "$GIT_DIR/rebase-merge" || -e "$GIT_DIR/reb
     fail "В репозитории незавершённая операция (merge/rebase). Сначала завершите её."
 fi
 
+# ─────────────────────────── Учётные данные ──────────────────
+echo "${BOLD}${C}├─ Учётные данные ─────────────────────────────────${RST}"
+CRED_FILE="$PWD/credentials.env"
+PUSH_CRED=()
+
+if [[ "$REMOTE" == ssh://* || "$REMOTE" == git@* ]]; then
+    info "auth: ${D}SSH (ключи)${RST}"
+elif [[ -f "$CRED_FILE" ]]; then
+    # shellcheck disable=SC1090
+    source "$CRED_FILE"
+    if [[ -n "${GITHUB_USER:-}" && -n "${GITHUB_PASS:-}" ]]; then
+        export GITHUB_USER GITHUB_PASS
+        CRED_HELPER="$(mktemp)"
+        chmod 700 "$CRED_HELPER"
+        cat > "$CRED_HELPER" <<'HELPER'
+#!/bin/sh
+[ "$1" = get ] || exit 0
+echo "username=$GITHUB_USER"
+echo "password=$GITHUB_PASS"
+HELPER
+        trap 'rm -f "$CRED_HELPER"' EXIT
+        PUSH_CRED=(-c "credential.helper=$CRED_HELPER")
+        ok "credentials.env ${D}(user: $GITHUB_USER)${RST}"
+    else
+        fail "Файл credentials.env пуст. Заполните его в корне репозитория:
+       GITHUB_USER=ваш_логин
+       GITHUB_PASS=ваш_токен (Personal Access Token, не пароль)"
+    fi
+else
+    RHOST="${REMOTE#*://}"; RHOST="${RHOST%%/*}"; [[ -n "$RHOST" ]] || RHOST="$REMOTE"
+    if printf 'protocol=https\nhost=%s\n\n' "$RHOST" | git credential fill >/dev/null 2>&1; then
+        info "источник: ${D}system keyring${RST}"
+    else
+        fail "Нет учётных данных для GitHub ($RHOST).
+       Создайте файл credentials.env в корне репозитория и заполните:
+         GITHUB_USER=ваш_логин
+         GITHUB_PASS=ваш_токен (Personal Access Token, не пароль)"
+    fi
+fi
+
 # ─────────────────────────── Изменения ───────────────────────
 echo "${BOLD}${C}├─ Изменения ───────────────────────────────────────${RST}"
 STATUS="$(git status --short)"
@@ -145,10 +192,10 @@ ok "Файлы добавлены в индекс"
 git commit -m "$COMMIT_MSG" >/dev/null
 ok "Создан коммит: ${D}$(git rev-parse --short HEAD)${RST}"
 info "Отправка на origin/$BRANCH…"
-if git push origin "$BRANCH"; then
+if git "${PUSH_CRED[@]+"${PUSH_CRED[@]}"}" push origin "$BRANCH"; then
     ok "${BOLD}Готово!${RST} Изменения на GitHub 🚀"
 else
-    fail "Push не удался. Проверьте доступ к репозиторию (ветка защищена? нужны права?)."
+    fail "Push не удался. Проверьте доступ к репозиторию (ветка защищена? нужны права?).\n       Если 'Authentication failed' / 401 — обновите GITHUB_PASS (токен) в credentials.env."
 fi
 echo "${C}└──────────────────────────────────────────────────${RST}"
 echo
