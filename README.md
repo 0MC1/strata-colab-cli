@@ -19,6 +19,14 @@ strata-colab-cli/
 
 All commands below are run from the `Client/` directory.
 
+## Quick start via Google Colab
+
+The repository includes a ready-to-run notebook [strata_colab_cli.ipynb](strata_colab_cli.ipynb) that performs the installation and startup in one click (Run All):
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/0MC1/strata-colab-cli/blob/main/strata_colab_cli.ipynb)
+
+> ⚠️ The notebook is designed to run locally (VS Code, Jupyter, etc.): it installs the `colab` CLI on your machine and sets up an SSH tunnel to `localhost:8080`. Interactive Google sign-in is required on the first run.
+
 ## Installation
 
 1. Clone the repository and enter the project directory:

@@ -19,6 +19,14 @@ strata-colab-cli/
 
 Все команды ниже выполняются из каталога `Client/`.
 
+## Быстрый запуск через Google Colab
+
+В репозитории есть готовый notebook [strata_colab_cli.ipynb](strata_colab_cli.ipynb), который выполняет установку и запуск одним нажатием (Run All):
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/0MC1/strata-colab-cli/blob/main/strata_colab_cli.ipynb)
+
+> ⚠️ Notebook рассчитан на локальный запуск (VS Code, Jupyter и т.п.): он ставит `colab`-CLI на вашу машину и поднимает SSH-туннель до `localhost:8080`. При первом запуске потребуется интерактивная авторизация Google в браузере.
+
 ## Установка
 
 1. Клонируйте репозиторий и перейдите в каталог проекта:
