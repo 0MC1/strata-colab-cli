@@ -10,12 +10,6 @@ msg sl_apt; echo
 if command -v apt-get >/dev/null 2>&1; then
     sudo apt-get update -qq
     sudo apt-get install -y -qq openssh-client curl iproute2
-elif command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y openssh-clients curl iproute
-elif command -v pacman >/dev/null 2>&1; then
-    sudo pacman -Sy --noconfirm openssh curl iproute2
-elif command -v zypper >/dev/null 2>&1; then
-    sudo zypper install -y openssh curl iproute2
 else
     warn "$(msg sl_unsupported_pkg)"
     exit 1
