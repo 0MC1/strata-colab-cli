@@ -1,69 +1,92 @@
 # Strata CLI
 
-**Strata CLI** – набор Bash‑скриптов, позволяющих запускать [Strata](https://github.com/Niko1221/Strata) на GPU в Google Colab и взаимодействовать с ним через локальный Web‑UI и совместимый с OpenAI API.
+**Strata CLI** is a collection of Bash scripts that lets you run [Strata](https://github.com/Niko1221/Strata) on a GPU in Google Colab and interact with it through a local Web UI and an OpenAI-compatible API.
 
-## Требования
+🇷🇺 Русская версия: [README_RU.md](README_RU.md)
 
-- Современный дистрибутив Linux с Bash (например, Ubuntu 22.04 или новее)
-- План Google Colab, предоставляющий GPU (например, A100)
+## Requirements
 
-## Структура репозитория
+- A modern Linux distribution with Bash (e.g. Ubuntu 22.04 or newer)
+- A Google Colab plan that provides a GPU (e.g. A100)
+
+## Repository layout
 
 ```
 strata-colab-cli/
-├── Client/   # Скрипты, запускаемые на локальной машине
-└── Server/   # Скрипты, выполняемые на стороне VM Colab
+├── Client/   # Scripts run on your local machine
+└── Server/   # Scripts executed on the Colab VM side
 ```
 
-Все команды ниже выполняются из каталога `Client/`.
+All commands below are run from the `Client/` directory.
 
-## Установка
+## Installation
 
-1. Клонируйте репозиторий и перейдите в каталог проекта:
+1. Clone the repository and enter the project directory:
    ```bash
-   git clone https://github.com/Niko1221/strata-colab-cli.git
+   git clone https://github.com/0MC1/strata-colab-cli.git
    cd strata-colab-cli/Client
    ```
-2. Сделайте все скрипты исполняемыми (это требуется только один раз):
+2. Make all scripts executable (only needed once):
    ```bash
    chmod +x *.sh lib/*.sh
    ```
-3. Запустите скрипт установки. Он установит `colab`‑CLI, скачает модель и создаст конфигурационные файлы.
+3. Run the setup script. It installs the `colab` CLI, downloads the model and creates the configuration files.
    ```bash
    ./setup.sh
    ```
-4. Авторизуйтесь в Google и дайте `colab`‑CLI нужные права.
-5. (Опционально) Отредактируйте `config.env` для изменения параметров GPU, модели, портов и т.п. Если используете закрытый репозиторий Hugging Face, разместите токен в `config.local.env`.
+4. Sign in to Google and grant the required permissions to the `colab` CLI.
+5. (Optional) Edit `config.env` to change GPU, model, port and other settings. If you use a private Hugging Face repository, put the token in `config.local.env`.
 
-## Использование
+## Usage
 
-| Действие                               | Команда        |
-|----------------------------------------|----------------|
-| Запустить Strata и открыть Web‑UI      | `./up.sh`      |
-| Перезапустить только Strata            | `./restart.sh` |
-| Остановить runtime и очистить данные   | `./down.sh`    |
-| Показать статус                        | `./status.sh`  |
-| Показать логи                          | `./logs.sh`    |
-| Открыть интерактивный shell в runtime  | `./ssh.sh`     |
+| Action                                | Command        |
+|---------------------------------------|----------------|
+| Start Strata and open the Web UI      | `./up.sh`      |
+| Restart only Strata                   | `./restart.sh` |
+| Stop the runtime and clean up data    | `./down.sh`    |
+| Show status                           | `./status.sh`  |
+| Show logs                             | `./logs.sh`    |
+| Open an interactive shell in runtime  | `./ssh.sh`     |
 
-После запуска сервер будет доступен по адресу:
+After startup the server is available at:
 
-- Web‑UI: <http://localhost:8080>
-- OpenAI‑совместимый API: <http://localhost:8080/v1>
+- Web UI: <http://localhost:8080>
+- OpenAI-compatible API: <http://localhost:8080/v1>
 
-## Примечания
+## Configuration (`config.env`)
 
-- Команда `./down.sh` полностью удаляет скачанную модель. При следующем запуске модель будет загружена заново.
-- Если меняете параметры в `config.env` (например, `CONTEXT` или `MODEL`), используйте `./restart.sh` вместо `./down.sh`, чтобы модель оставалась в памяти.
-- Одновременно может быть только одно SSH‑соединение; подключиться можно через `./ssh.sh`.
-- Язык интерфейса берётся из локали системы. Чтобы принудительно задать язык, задайте переменную `STRATA_LANG=ja` (японский) или `STRATA_LANG=en` (английский) в `config.env`.
+| Variable            | Description                                              |
+|---------------------|----------------------------------------------------------|
+| `GPU`               | GPU type: `T4` / `L4` / `G4` / `H100` / `A100`           |
+| `MODEL`             | Model size name (depends on the model family)           |
+| `MODEL_FAMILY`      | Strata family: `qwen` / `swift` / `coder` etc.          |
+| `MODEL_REPO`        | Custom Hugging Face GGUF repository (optional)          |
+| `CONTEXT`           | Context size (default `16384`)                          |
+| `LOCAL_PORT`        | Local port for the Web UI and API (default `8080`)      |
+| `HEALTH_TIMEOUT_MIN`| Maximum startup wait time (minutes)                     |
 
-## Отправка изменений на GitHub
+The full list of variables with comments is in [Client/config.env](Client/config.env).
 
-В корне репозитория есть скрипт `push.sh`, который красиво показывает состояние репозитория и отправляет изменения на GitHub:
+## Notes
+
+- `./down.sh` completely removes the downloaded model. On the next run the model will be downloaded again.
+- If you change settings in `config.env` (e.g. `CONTEXT` or `MODEL`), use `./restart.sh` instead of `./down.sh` to keep the model in memory.
+- Only one SSH connection can be active at a time; connect via `./ssh.sh`.
+- The interface language is taken from the system locale. To force a language, set `STRATA_LANG=ja` (Japanese) or `STRATA_LANG=en` (English) in `config.env`.
+
+## Pushing changes to GitHub
+
+The repository root contains a `push.sh` script that shows the repository state and sends changes to GitHub:
 
 ```bash
-./push.sh "сообщение коммита"   # add + commit + push
-./push.sh -y "message"          # без подтверждения
-./push.sh                       # сообщение запросится интерактивно
+./push.sh "commit message"      # add + commit + push
+./push.sh -y "message"          # skip confirmation
+./push.sh                       # message is requested interactively
+```
+
+Push credentials are read from `credentials.env` in the repository root (the file is ignored by git):
+
+```
+GITHUB_USER=your_username
+GITHUB_PASS=your_token   # Personal Access Token, not a password
 ```
